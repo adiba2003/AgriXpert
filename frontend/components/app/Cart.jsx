@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
+import { apiFetch } from "@/constants/auth";
 
 // Bottom Nav Icons
 import homeIcon from "@/assets/home-icon.png";
@@ -42,6 +43,19 @@ export default function Cart() {
 
   const loadCart = async () => {
     try {
+      const res = await apiFetch("/api/cart");
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.data)) {
+          setCartItems(json.data);
+          await AsyncStorage.setItem("cart", JSON.stringify(json.data));
+          return;
+        }
+      }
+    } catch {
+      // fall through to local cache
+    }
+    try {
       const stored = await AsyncStorage.getItem("cart");
       setCartItems(stored ? JSON.parse(stored) : []);
     } catch (error) {
@@ -68,16 +82,12 @@ export default function Cart() {
   // ======================================
   const updateBackendQuantity = async (item) => {
     try {
-      await fetch(
-        `http://192.168.0.107:5000/api/product/update-quantity/${item.productId}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            quantity: item.quantity,
-          }),
-        }
-      );
+      await apiFetch(`/api/cart/${item.productId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          quantity: item.quantity,
+        }),
+      });
     } catch (err) {
       console.log("Backend update error:", err);
     }
@@ -117,10 +127,9 @@ export default function Cart() {
       await saveCart(updatedCart);
 
       // BACKEND REMOVE
-      const res = await fetch(
-        `http://192.168.0.107:5000/api/product/remove-from-cart/${productId}`,
-        { method: "DELETE" }
-      );
+      const res = await apiFetch(`/api/cart/${productId}`, {
+        method: "DELETE",
+      });
 
       if (!res.ok) console.log("Backend remove failed");
     } catch (err) {
@@ -152,20 +161,38 @@ const proceedToCheckout = async () => {
       createdAt: new Date().toISOString(),
       status: "pending",
       items: cartItems.map(item => ({
+        productId: item.productId,
         name: item.name,
         price: item.price,
         quantity: item.quantity,
         category: item.category || 'General',
         farmer: item.farmer,
-        location: item.location
+        farmerId: item.farmerId || 'seed',
+        location: item.location,
+        imageName: item.imageName || 'rice.png',
       })),
       totalAmount,
     };
 
-    // AsyncStorage-এ order save করুন
+    // Save to backend MongoDB first (falls back to AsyncStorage if offline)
+    let savedOrder = newOrder;
+    try {
+      const res = await apiFetch('/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({ ...newOrder, clearUserCart: true }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.order) savedOrder = json.order;
+      }
+    } catch {
+      console.log('Backend order save offline — caching locally');
+    }
+
+    // AsyncStorage-এও cache করুন
     const existingOrders = await AsyncStorage.getItem('orders');
     const parsedOrders = existingOrders ? JSON.parse(existingOrders) : [];
-    parsedOrders.push(newOrder);
+    parsedOrders.unshift(savedOrder);
     await AsyncStorage.setItem('orders', JSON.stringify(parsedOrders));
 
     // কার্ট clear করুন
@@ -175,7 +202,7 @@ const proceedToCheckout = async () => {
     // Success message show করুন
     Alert.alert(
       "সফল!",
-      `অর্ডার #${newOrder.displayOrderId} সফলভাবে প্লেস করা হয়েছে!`,
+      `অর্ডার #${savedOrder.displayOrderId} সফলভাবে প্লেস করা হয়েছে!`,
       [
         { 
           text: "অর্ডার দেখুন", 

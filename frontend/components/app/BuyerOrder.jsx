@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiFetch, getToken } from '@/constants/auth';
 
 // Icons
 import homeIcon from '@/assets/home-icon.png';
@@ -33,6 +34,29 @@ export default function BuyerOrder() {
   const loadOrders = async () => {
     try {
       setLoading(true);
+      const token = await getToken();
+      const endpoint = token ? '/api/orders/my' : '/api/orders';
+      const res = await apiFetch(endpoint);
+      if (res.ok) {
+        const json = await res.json();
+        const remote = Array.isArray(json.data) ? json.data : [];
+        const validRemote = remote
+          .filter(order => order && order.orderId)
+          .map(order => ({
+            ...order,
+            displayOrderId: order.displayOrderId || order.orderId.slice(-6),
+            status: order.status || 'pending',
+          }));
+        setOrders(validRemote);
+        await AsyncStorage.setItem('orders', JSON.stringify(validRemote));
+        setLoading(false);
+        return;
+      }
+    } catch {
+      // Fallback to local cache when backend is unreachable
+    }
+
+    try {
       const storedOrders = await AsyncStorage.getItem('orders');
       
       if (storedOrders) {
@@ -93,13 +117,17 @@ export default function BuyerOrder() {
 
   const handleCancelOrder = async (orderToCancel) => {
     try {
-      // Order টি filter করে বাদ দেই
-      const updatedOrders = orders.filter(order => order.orderId !== orderToCancel.orderId);
+      await apiFetch(`/api/orders/${orderToCancel.orderId}/cancel`, {
+        method: 'PUT',
+      }).catch(() => {});
+
+      const updatedOrders = orders.map(order =>
+        order.orderId === orderToCancel.orderId
+          ? { ...order, status: 'cancelled' }
+          : order
+      );
       
-      // AsyncStorage থেকে delete করি
       await AsyncStorage.setItem('orders', JSON.stringify(updatedOrders));
-      
-      // State update করি
       setOrders(updatedOrders);
       
       Alert.alert('সফল', `অর্ডার #${orderToCancel.displayOrderId} বাতিল করা হয়েছে`);
@@ -290,6 +318,7 @@ const OrderCard = ({ order, onCancel }) => {
       case 'pending': return 'পেন্ডিং';
       case 'processing': return 'প্রক্রিয়াধীন';
       case 'completed': return 'সম্পূর্ণ';
+      case 'declined': return 'প্রত্যাখ্যাত';
       case 'cancelled': return 'বাতিল';
       default: return status;
     }

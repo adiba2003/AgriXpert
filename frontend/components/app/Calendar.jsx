@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   StatusBar,
 } from "react-native";
 import { router } from "expo-router";
+import { apiFetch } from "@/constants/auth";
 
 // ✅ Assets (alias path ব্যবহার করে)
 import homeIcon from "@/assets/home-icon.png";
@@ -27,8 +28,24 @@ import onionImg from "@/assets/onion.png";
 import riceImg from "@/assets/rice.png";
 
 export default function Calendar() {
-  const [activeNav, setActiveNav] = useState("হোম");
+  const [activeNav, setActiveNav] = useState("আবহাওয়া");
   const [checkedTasks, setCheckedTasks] = useState({});
+  const [weatherInfo, setWeatherInfo] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch("/api/weather?city=dhaka");
+        if (!res.ok) return;
+        const json = await res.json();
+        if (active && json.success) setWeatherInfo(json);
+      } catch {
+        // fallback alert remains shown
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   const navItems = [
     { name: "হোম", image: homeIcon, route: "/FarmerDashboard" },
@@ -225,13 +242,19 @@ export default function Calendar() {
             ))}
           </View>
 
-          {/* আবহাওয়া সতর্কতা */}
+          {/* আবহাওয়া সতর্কতা (লাইভ API) */}
           <View style={styles.alertCard}>
             <Image source={weatherColor} style={styles.alertImage} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.alertTitle}>আবহাওয়া সতর্কতা</Text>
+              <Text style={styles.alertTitle}>
+                {weatherInfo
+                  ? `আবহাওয়া আপডেট — ${weatherInfo.city} (${weatherInfo.current?.temperature ?? "--"}°C)`
+                  : "আবহাওয়া সতর্কতা"}
+              </Text>
               <Text style={styles.alertText}>
-                আগামী ৩ দিন বৃষ্টির সম্ভাবনা রয়েছে। ধান কাটার কাজ এগিয়ে নিন এবং সেচ কার্য বন্ধ রাখুন।
+                {weatherInfo
+                  ? `${weatherInfo.current?.condition || ""} • আর্দ্রতা ${weatherInfo.current?.humidity ?? "--"}%\n${weatherInfo.advice}`
+                  : "আগামী ৩ দিন বৃষ্টির সম্ভাবনা রয়েছে। ধান কাটার কাজ এগিয়ে নিন এবং সেচ কার্য বন্ধ রাখুন।"}
               </Text>
               <TouchableOpacity
                 style={styles.alertButton}

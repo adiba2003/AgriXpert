@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -6,8 +6,11 @@ import {
   TouchableOpacity,
   Image,
   ScrollView,
+  Alert,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import { apiFetch, getToken } from "@/constants/auth";
+import { getProductImage } from "@/constants/productImages";
 
 // ✅ Import all images at the top
 import backArrow from "@/assets/back-arrow.png";
@@ -26,39 +29,115 @@ import ordersIcon from "@/assets/orders.png";
 export default function FarmerProducts() {
   const [activeNav, setActiveNav] = useState("পণ্য");
 
-  // Dummy products data
-  const products = [
+  const fallbackProducts = [
     {
-      id: 1,
+      productId: 1,
       name: "বাসমতি চাল",
-      price: "$85/kg",
-      stock: "500kg গ্রহণসাধ্য",
-      orders: "25 অর্ডার",
-      rating: "4.8 rating",
-      status: "Active",
-      icon: riceImg,
+      price: 85,
+      available: 500,
+      ordersCount: 25,
+      rating: 4.8,
+      status: "active",
+      imageName: "rice.png",
     },
     {
-      id: 2,
+      productId: 2,
       name: "টমেটো",
-      price: "$60/kg",
-      stock: "200kg গ্রহণসাধ্য",
-      orders: "18 অর্ডার",
-      rating: "4.7 rating",
-      status: "Active",
-      icon: tomatoImg,
+      price: 60,
+      available: 200,
+      ordersCount: 18,
+      rating: 4.7,
+      status: "active",
+      imageName: "tomato.png",
     },
     {
-      id: 3,
+      productId: 3,
       name: "আলু",
-      price: "$85/kg",
-      stock: "300kg গ্রহণসাধ্য",
-      orders: "12 অর্ডার",
-      rating: "4.6 rating",
-      status: "Active",
-      icon: potatoImg,
+      price: 40,
+      available: 300,
+      ordersCount: 12,
+      rating: 4.6,
+      status: "active",
+      imageName: "potato.png",
     },
   ];
+
+  const [products, setProducts] = useState(fallbackProducts);
+
+  const loadProducts = async () => {
+    try {
+      const token = await getToken();
+      const res = await apiFetch(token ? "/api/products/mine" : "/api/products");
+      if (!res.ok) return;
+      const json = await res.json();
+      if (Array.isArray(json.data) && json.data.length > 0) {
+        setProducts(json.data);
+      } else if (token) {
+        const pubRes = await apiFetch("/api/products");
+        if (pubRes.ok) {
+          const pubJson = await pubRes.json();
+          if (Array.isArray(pubJson.data) && pubJson.data.length > 0) {
+            setProducts(pubJson.data);
+          }
+        }
+      }
+    } catch {
+      // keep fallback products
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      loadProducts();
+    }, [])
+  );
+
+  const toggleProductStatus = async (product) => {
+    const nextStatus = product.status === "paused" ? "active" : "paused";
+    try {
+      const res = await apiFetch(`/api/products/${product.productId}`, {
+        method: "PUT",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return Alert.alert("ত্রুটি", err.message || "স্ট্যাটাস আপডেট করা যায়নি (কৃষক হিসেবে লগইন করুন)");
+      }
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.productId === product.productId ? { ...p, status: nextStatus } : p
+        )
+      );
+    } catch {
+      Alert.alert("নেটওয়ার্ক ত্রুটি", "সার্ভারের সাথে সংযোগ হয়নি");
+    }
+  };
+
+  const handleDeleteProduct = (product) => {
+    Alert.alert("পণ্য মুছবেন?", `${product.name} তালিকা থেকে মুছে ফেলতে চান?`, [
+      { text: "না", style: "cancel" },
+      {
+        text: "মুছুন",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            const res = await apiFetch(`/api/products/${product.productId}`, {
+              method: "DELETE",
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              return Alert.alert("ত্রুটি", err.message || "মুছতে ব্যর্থ হয়েছে");
+            }
+            setProducts((prev) =>
+              prev.filter((p) => p.productId !== product.productId)
+            );
+          } catch {
+            Alert.alert("নেটওয়ার্ক ত্রুটি", "সার্ভারের সাথে সংযোগ হয়নি");
+          }
+        },
+      },
+    ]);
+  };
 
   return (
     <View style={styles.container}>
@@ -81,40 +160,44 @@ export default function FarmerProducts() {
         </View>
 
         {/* Products */}
-        {products.map((product) => (
-          <View key={product.id} style={styles.productCard}>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Image source={product.icon} style={styles.productImage} />
-              <View style={{ marginLeft: 10 }}>
+        {products.map((product) => {
+          const isActive = product.status !== "paused";
+          return (
+          <View key={product.productId || product._id} style={styles.productCard}>
+            <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+              <Image source={getProductImage(product.imageName, product.name)} style={styles.productImage} />
+              <View style={{ marginLeft: 10, flex: 1 }}>
                 <Text style={styles.productName}>{product.name}</Text>
                 <Text style={styles.productDetails}>
-                  {product.price} • {product.stock}
+                  ৳{product.price}/kg • {product.available}kg উপলব্ধ
                 </Text>
                 <View style={styles.productStats}>
                   <View style={styles.statRow}>
                     <Image source={orderIcon} style={styles.statIcon} />
-                    <Text style={styles.statText}>{product.orders}</Text>
+                    <Text style={styles.statText}>{product.ordersCount || 0} অর্ডার</Text>
                   </View>
                   <View style={styles.statRow}>
                     <Image source={starIcon} style={styles.statIcon} />
-                    <Text style={styles.statText}>{product.rating}</Text>
+                    <Text style={styles.statText}>{product.rating || 4.5}</Text>
                   </View>
-                  <Text style={styles.activeStatus}>● {product.status}</Text>
+                  <Text style={[styles.activeStatus, !isActive && { color: "#e67e22" }]}>
+                    ● {isActive ? "সক্রিয়" : "বিরতি"}
+                  </Text>
                 </View>
               </View>
             </View>
 
-            {/* Actions: Edit (top) + Pause (below) */}
+            {/* Actions: Pause/Activate + Delete */}
             <View style={styles.actionButtons}>
-              <TouchableOpacity style={styles.editBtn}>
-                <Text style={styles.editText}>Edit</Text>
+              <TouchableOpacity style={styles.editBtn} onPress={() => toggleProductStatus(product)}>
+                <Text style={styles.editText}>{isActive ? "বিরতি" : "চালু"}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.pauseBtn}>
-                <Text style={styles.pauseText}>Pause</Text>
+              <TouchableOpacity style={styles.pauseBtn} onPress={() => handleDeleteProduct(product)}>
+                <Text style={[styles.pauseText, { color: "#d32f2f" }]}>মুছুন</Text>
               </TouchableOpacity>
             </View>
           </View>
-        ))}
+        )})}
       </ScrollView>
 
       {/* Fixed Bottom Navigation */}

@@ -1,4 +1,6 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
+import { apiFetch } from "@/constants/auth";
+import { getProductImage } from "@/constants/productImages";
 import {
   View,
   Text,
@@ -37,8 +39,8 @@ export default function Browse() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [detailsVisible, setDetailsVisible] = useState(false);
 
-  // PRODUCTS DATA WITH HARVESTED DAYS
-  const products = [
+  // PRODUCTS DATA WITH HARVESTED DAYS (fallback if backend is offline)
+  const fallbackProducts = [
     {
       id: 1,
       name: "বাসমতি চাল",
@@ -118,6 +120,33 @@ export default function Browse() {
     },
   ];
 
+  const [products, setProducts] = useState(fallbackProducts);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch("/api/products");
+        if (!res.ok) return;
+        const json = await res.json();
+        if (active && Array.isArray(json.data) && json.data.length > 0) {
+          setProducts(
+            json.data.map((p) => ({
+              ...p,
+              id: p.productId || p._id,
+              image: getProductImage(p.imageName, p.name),
+            }))
+          );
+        }
+      } catch {
+        // keep fallback products
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const categories = [
     "সব ক্যাটাগরি",
     "সবজি",
@@ -187,7 +216,7 @@ export default function Browse() {
     }
 
     return result;
-  }, [searchQuery, selectedCategory, selectedLocation, sortBy]);
+  }, [products, searchQuery, selectedCategory, selectedLocation, sortBy]);
 
   // PRODUCT CARD
   const renderItem = ({ item }) => (

@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiFetch, getToken } from "@/constants/auth";
 
 // ✅ Import all images at the top
 import backArrow from "@/assets/back-arrow.png";
@@ -31,9 +32,23 @@ export default function FarmerOrders() {
 
   const fetchOrders = async () => {
     try {
+      const token = await getToken();
+      const endpoint = token ? "/api/orders/my" : "/api/orders";
+      const res = await apiFetch(endpoint);
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.data)) {
+          setOrders(json.data);
+          await AsyncStorage.setItem('orders', JSON.stringify(json.data));
+          return;
+        }
+      }
+    } catch {
+      // fallback to local cache
+    }
+    try {
       const stored = await AsyncStorage.getItem('orders');
       const parsed = stored ? JSON.parse(stored) : [];
-      console.log('Fetched orders for farmer:', parsed);
       setOrders(parsed);
     } catch (err) {
       console.log('Error fetching orders:', err);
@@ -82,54 +97,59 @@ export default function FarmerOrders() {
     return locations[Math.floor(Math.random() * locations.length)];
   };
 
-  const handleAcceptOrder = async (order) => {
+  const updateOrderStatus = async (order, action, nextStatus, alertTitle, alertMsg) => {
     try {
-      // Update order status to 'processing' instead of modifying items
+      await apiFetch(`/api/orders/${order.originalOrderId}/${action}`, {
+        method: "PUT",
+      }).catch(() => {});
+
       const updatedOrders = orders.map(mainOrder => {
         if (String(mainOrder.orderId) === String(order.originalOrderId)) {
-          return { 
-            ...mainOrder, 
-            status: 'processing' // ✅ Update main order status
-          };
+          return { ...mainOrder, status: nextStatus };
         }
         return mainOrder;
       });
 
       await AsyncStorage.setItem('orders', JSON.stringify(updatedOrders));
       setOrders(updatedOrders);
-      Alert.alert('অর্ডার গ্রহণ', `অর্ডার#${order.displayOrderId} গ্রহণ করা হয়েছে এবং প্রক্রিয়াধীন!`);
+      Alert.alert(alertTitle, alertMsg);
     } catch (err) {
-      console.log('Error accepting order:', err);
-      Alert.alert('ত্রুটি', 'অর্ডার গ্রহণ করতে ব্যর্থ হয়েছে');
+      console.log(`Error updating order (${action}):`, err);
+      Alert.alert('ত্রুটি', 'অর্ডার আপডেট করতে ব্যর্থ হয়েছে');
     }
   };
 
-  const handleDeclineOrder = async (order) => {
-    try {
-      // Update order status to 'cancelled'
-      const updatedOrders = orders.map(mainOrder => {
-        if (String(mainOrder.orderId) === String(order.originalOrderId)) {
-          return { 
-            ...mainOrder, 
-            status: 'cancelled' // ✅ Update main order status
-          };
-        }
-        return mainOrder;
-      });
+  const handleAcceptOrder = (order) =>
+    updateOrderStatus(
+      order,
+      'accept',
+      'processing',
+      'অর্ডার গ্রহণ',
+      `অর্ডার #${order.displayOrderId} গ্রহণ করা হয়েছে এবং প্রক্রিয়াধীন!`
+    );
 
-      await AsyncStorage.setItem('orders', JSON.stringify(updatedOrders));
-      setOrders(updatedOrders);
-      Alert.alert('অর্ডার বাতিল', `অর্ডার#${order.displayOrderId} বাতিল করা হয়েছে!`);
-    } catch (err) {
-      console.log('Error declining order:', err);
-      Alert.alert('ত্রুটি', 'অর্ডার বাতিল করতে ব্যর্থ হয়েছে');
-    }
-  };
+  const handleDeclineOrder = (order) =>
+    updateOrderStatus(
+      order,
+      'decline',
+      'declined',
+      'অর্ডার প্রত্যাখ্যান',
+      `অর্ডার #${order.displayOrderId} প্রত্যাখ্যান করা হয়েছে!`
+    );
+
+  const handleCompleteOrder = (order) =>
+    updateOrderStatus(
+      order,
+      'complete',
+      'completed',
+      'সম্পূর্ণ',
+      `অর্ডার #${order.displayOrderId} শিপ/সম্পূর্ণ হিসেবে চিহ্নিত করা হয়েছে!`
+    );
 
   const farmerOrders = getFarmerOrders();
   const newOrders = farmerOrders.filter(order => 
     !orders.find(o => o.orderId === order.originalOrderId && 
-      (o.status === 'processing' || o.status === 'cancelled'))
+      ['processing', 'declined', 'cancelled', 'completed'].includes(o.status))
   );
 
   return (
@@ -168,7 +188,8 @@ export default function FarmerOrders() {
             const status = mainOrder?.status || 'pending';
             const isNewOrder = status === 'pending';
             const isProcessing = status === 'processing';
-            const isCancelled = status === 'cancelled';
+            const isCompleted = status === 'completed';
+            const isCancelled = status === 'cancelled' || status === 'declined';
 
             return (
               <View key={order.orderId}>
@@ -189,10 +210,11 @@ export default function FarmerOrders() {
                     styles.statusBadge,
                     isNewOrder && styles.newOrderBadge,
                     isProcessing && styles.processingBadge,
+                    isCompleted && { backgroundColor: '#C8E6C9' },
                     isCancelled && styles.declinedBadge
                   ]}>
                     <Text style={styles.badgeText}>
-                      {isCancelled ? 'বাতিল' : isProcessing ? 'প্রক্রিয়াকরণ' : 'নতুন অর্ডার'}
+                      {isCompleted ? 'সম্পূর্ণ' : isCancelled ? 'বাতিল' : isProcessing ? 'প্রক্রিয়াকরণ' : 'নতুন অর্ডার'}
                     </Text>
                   </View>
                 </View>
@@ -208,9 +230,9 @@ export default function FarmerOrders() {
                   </View>
                 )}
 
-                {isProcessing && !isCancelled && (
-                  <TouchableOpacity style={styles.shipBtn}>
-                    <Text style={styles.shipText}>শিপ করা হয়েছে</Text>
+                {isProcessing && (
+                  <TouchableOpacity style={styles.shipBtn} onPress={() => handleCompleteOrder(order)}>
+                    <Text style={styles.shipText}>শিপ করা হয়েছে (সম্পূর্ণ করুন)</Text>
                   </TouchableOpacity>
                 )}
 

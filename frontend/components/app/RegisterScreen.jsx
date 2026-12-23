@@ -15,9 +15,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import cartIcon from "@/assets/cart.png";
 import googleIcon from "@/assets/google.png";
 import riceIcon from "@/assets/rice.png";
-
-// ⬇ আপনার Server URL দিন
-const API_URL = "http://192.168.0.107:5000/api/auth/register";
+import { apiFetch, saveSession } from "@/constants/auth";
+import { API_BASE_URL } from "@/constants/api";
+import { showAlert } from "@/constants/notify";
 
 const RoleCard = ({ role, selectedRole, onPress, icon, title, desc, bgColor }) => {
   const isActive = role === selectedRole;
@@ -53,34 +53,70 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const handleRegister = async () => {
-    if (!role) return Alert.alert("ত্রুটি", "একটি ভূমিকা নির্বাচন করুন");
+    setErrorMsg("");
 
-    if (!fullName || !email || !password || !confirm)
-      return Alert.alert("ত্রুটি", "সব ফিল্ড পূরণ করা আবশ্যক");
+    if (!role) {
+      const msg = "একটি ভূমিকা নির্বাচন করুন (ক্রেতা বা কৃষক)";
+      setErrorMsg(msg);
+      return showAlert("ত্রুটি", msg);
+    }
 
-    if (password !== confirm)
-      return Alert.alert("ত্রুটি", "পাসওয়ার্ড মিলছে না");
+    if (!fullName.trim() || !email.trim() || !password || !confirm) {
+      const msg = "সব ফিল্ড পূরণ করা আবশ্যক";
+      setErrorMsg(msg);
+      return showAlert("ত্রুটি", msg);
+    }
+
+    if (password.length < 6) {
+      const msg = "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে";
+      setErrorMsg(msg);
+      return showAlert("ত্রুটি", msg);
+    }
+
+    if (password !== confirm) {
+      const msg = "পাসওয়ার্ড মিলছে না";
+      setErrorMsg(msg);
+      return showAlert("ত্রুটি", msg);
+    }
 
     try {
-      const res = await fetch(API_URL, {
+      setSubmitting(true);
+      const res = await apiFetch("/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: fullName, email, password, role }),
+        body: JSON.stringify({
+          name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          role,
+        }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-      if (!res.ok) return Alert.alert("ত্রুটি", data.message);
+      if (!res.ok) {
+        const msg = data.message || "রেজিস্ট্রেশন ব্যর্থ হয়েছে";
+        setErrorMsg(msg);
+        return showAlert("ত্রুটি", msg);
+      }
 
-      Alert.alert("সফলতা", "অ্যাকাউন্ট তৈরি হয়েছে");
+      if (data.token && data.user) {
+        await saveSession(data.token, data.user);
+      }
+
+      showAlert("সফলতা", "অ্যাকাউন্ট তৈরি হয়েছে!");
 
       if (role === "buyer") router.push("/BuyerDashboard");
       else router.push("/FarmerDashboard");
-
     } catch (e) {
-      Alert.alert("নেটওয়ার্ক ত্রুটি", "সার্ভারের সাথে সংযোগ সম্ভব হয়নি");
+      const msg = `সার্ভারের সাথে সংযোগ সম্ভব হয়নি (${API_BASE_URL})। backend চালু আছে কিনা দেখুন।`;
+      setErrorMsg(msg);
+      showAlert("নেটওয়ার্ক ত্রুটি", msg);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -147,6 +183,8 @@ export default function RegisterScreen() {
               placeholder="ইমেইল ঠিকানা"
               style={styles.input}
               keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
               value={email}
               onChangeText={setEmail}
             />
@@ -180,10 +218,16 @@ export default function RegisterScreen() {
               icon={googleIcon}
             />
 
+            {errorMsg ? (
+              <View style={{ backgroundColor: "#fdecea", borderColor: "#f5c2c7", borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                <Text style={{ color: "#b42318", fontSize: 13 }}>{errorMsg}</Text>
+              </View>
+            ) : null}
+
             <AppButton
-              title="অ্যাকাউন্ট তৈরি করুন"
-              style={styles.createBtn}
-              onPress={handleRegister}
+              title={submitting ? "অ্যাকাউন্ট তৈরি হচ্ছে..." : "অ্যাকাউন্ট তৈরি করুন"}
+              style={[styles.createBtn, submitting && { opacity: 0.7 }]}
+              onPress={submitting ? () => {} : handleRegister}
             />
           </View>
         )}

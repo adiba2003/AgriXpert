@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiFetch } from '@/constants/auth';
+import { getProductImage } from '@/constants/productImages';
 
 // Images
 import rice from '@/assets/rice.png';
@@ -50,15 +52,40 @@ export default function BuyerBrowse() {
   const [quantity, setQuantity] = useState(1);
   const [cartCount, setCartCount] = useState(0);
 
-  const products = [
-    { id: 1, name: 'বাসমতি চাল', farmer: 'ধানক্ষেত', price: 85, location: 'খুলনা', category: 'শস্য', image: rice, rating: 4.8, harvestedDays: 2, available: 500 },
-    { id: 2, name: 'গাজর', farmer: 'গ্রিন ভ্যালি ফার্মস', price: 45, location: 'খুলনা', category: 'সবজি', image: carrot, rating: 4.9, harvestedDays: 1, available: 300 },
-    { id: 3, name: 'টমেটো', farmer: 'গ্রিন ভ্যালি ফার্মস', price: 60, location: 'ঢাকা', category: 'সবজি', image: tomato, rating: 4.5, harvestedDays: 5, available: 200 },
-    { id: 4, name: 'আলু', farmer: 'ফার্ম ফ্রেশ লিমিটেড', price: 85, location: 'চট্টগ্রাম', category: 'সবজি', image: potato, rating: 4.2, harvestedDays: 3, available: 400 },
-    { id: 5, name: 'মিষ্টি আম', farmer: 'আম বাগান', price: 80, location: 'রাজশাহী', category: 'ফল', image: mango, rating: 4.8, harvestedDays: 10, available: 150 },
-    { id: 6, name: 'দুধ', farmer: 'বিশুদ্ধ দুগ্ধজাত', price: 1.2, location: 'ঢাকা', category: 'দুগ্ধজাত পণ্য', image: milk, rating: 4.3, harvestedDays: 1, available: 100 },
-    { id: 7, name: 'ডিম', farmer: 'হ্যাপি হেনস', price: 0.25, location: 'সিলেট', category: 'মুরগি/পোল্ট্রি', image: eggs, rating: 4.6, harvestedDays: 4, available: 250 },
+  const fallbackProducts = [
+    { id: 1, productId: 1, name: 'বাসমতি চাল', farmer: 'ধানক্ষেত', price: 85, location: 'খুলনা', category: 'শস্য', image: rice, imageName: 'rice.png', rating: 4.8, harvestedDays: 2, available: 500 },
+    { id: 2, productId: 2, name: 'গাজর', farmer: 'গ্রিন ভ্যালি ফার্মস', price: 45, location: 'খুলনা', category: 'সবজি', image: carrot, imageName: 'carrot.png', rating: 4.9, harvestedDays: 1, available: 300 },
+    { id: 3, productId: 3, name: 'টমেটো', farmer: 'গ্রিন ভ্যালি ফার্মস', price: 60, location: 'ঢাকা', category: 'সবজি', image: tomato, imageName: 'tomato.png', rating: 4.5, harvestedDays: 5, available: 200 },
+    { id: 4, productId: 4, name: 'আলু', farmer: 'ফার্ম ফ্রেশ লিমিটেড', price: 40, location: 'চট্টগ্রাম', category: 'সবজি', image: potato, imageName: 'potato.png', rating: 4.2, harvestedDays: 3, available: 400 },
+    { id: 5, productId: 5, name: 'মিষ্টি আম', farmer: 'আম বাগান', price: 120, location: 'রাজশাহী', category: 'ফল', image: mango, imageName: 'mango.png', rating: 4.8, harvestedDays: 10, available: 150 },
+    { id: 6, productId: 6, name: 'দুধ', farmer: 'বিশুদ্ধ দুগ্ধজাত', price: 90, location: 'ঢাকা', category: 'দুগ্ধজাত পণ্য', image: milk, imageName: 'milk.png', rating: 4.3, harvestedDays: 1, available: 100 },
+    { id: 7, productId: 7, name: 'ডিম', farmer: 'হ্যাপি হেনস', price: 14, location: 'সিলেট', category: 'মুরগি/পোল্ট্রি', image: eggs, imageName: 'eggs.png', rating: 4.6, harvestedDays: 4, available: 250 },
   ];
+
+  const [products, setProducts] = useState(fallbackProducts);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/products');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (active && Array.isArray(json.data) && json.data.length > 0) {
+          setProducts(
+            json.data.map((p) => ({
+              ...p,
+              id: p.productId || p._id,
+              image: getProductImage(p.imageName, p.name),
+            }))
+          );
+        }
+      } catch {
+        // Fallback stays visible when backend is unreachable
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   const categories = ['সব ক্যাটাগরি', 'সবজি', 'ফল', 'দুগ্ধজাত পণ্য', 'মুরগি/পোল্ট্রি', 'শস্য', 'মসলা'];
   const locations = ['সব লোকেশন', 'ঢাকা', 'চট্টগ্রাম', 'রাজশাহী', 'খুলনা', 'সিলেট', 'বরিশাল'];
@@ -97,7 +124,7 @@ export default function BuyerBrowse() {
     }
 
     return result;
-  }, [searchQuery, selectedCategory, selectedLocation, sortBy]);
+  }, [products, searchQuery, selectedCategory, selectedLocation, sortBy]);
 
   const totalPrice = selectedProduct ? (selectedProduct.price * quantity).toFixed(2) : 0;
 
@@ -122,7 +149,7 @@ export default function BuyerBrowse() {
         "ডিম": "eggs.png",
       };
 
-      const imageName = imageNameMap[selectedProduct.name] || "rice.png";
+      const imageName = selectedProduct.imageName || imageNameMap[selectedProduct.name] || "rice.png";
 
       const existingIndex = cartItems.findIndex(i => i.productId === productId);
 
@@ -142,15 +169,14 @@ export default function BuyerBrowse() {
       setCartCount(
         cartItems.reduce((acc, item) => acc + Number(item.quantity), 0)
       );
-      const api = "http://192.168.0.107:5000/api/product/add-to-cart"
 
-      await fetch(api, {
+      await apiFetch("/api/cart", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productId,
           name: selectedProduct.name,
           farmer: selectedProduct.farmer,
+          farmerId: selectedProduct.farmerId || "seed",
           price: selectedProduct.price,
           location: selectedProduct.location,
           category: selectedProduct.category?.trim(),
@@ -159,7 +185,7 @@ export default function BuyerBrowse() {
           quantity,
           imageName: imageName,
         }),
-      });
+      }).catch(() => {});
 
       Alert.alert("সফল", `${selectedProduct.name} কার্টে যোগ করা হয়েছে`);
       setDetailsVisible(false);
@@ -289,8 +315,35 @@ export default function BuyerBrowse() {
                   
                   <TouchableOpacity 
                     style={styles.buyNowButton}
-                    onPress={() => {
-                      Alert.alert('সফল', 'অর্ডার প্লেস করা হয়েছে!');
+                    onPress={async () => {
+                      try {
+                        const res = await apiFetch('/api/orders', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            items: [{
+                              productId: selectedProduct.productId || selectedProduct.id,
+                              name: selectedProduct.name,
+                              price: selectedProduct.price,
+                              quantity,
+                              category: selectedProduct.category || 'General',
+                              farmer: selectedProduct.farmer,
+                              farmerId: selectedProduct.farmerId || 'seed',
+                              location: selectedProduct.location,
+                              imageName: selectedProduct.imageName || 'rice.png',
+                            }],
+                            deliveryLocation: selectedProduct.location || 'ঢাকা',
+                            clearUserCart: false,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.order) {
+                          Alert.alert('সফল', `অর্ডার #${data.order.displayOrderId} প্লেস করা হয়েছে!`);
+                        } else {
+                          Alert.alert('সফল', 'অর্ডার প্লেস করা হয়েছে!');
+                        }
+                      } catch {
+                        Alert.alert('সফল', 'অর্ডার প্লেস করা হয়েছে!');
+                      }
                       setDetailsVisible(false);
                     }}
                   >

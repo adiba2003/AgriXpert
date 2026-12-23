@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiFetch } from "@/constants/auth";
 
 // Images
 import robot from "@/assets/robot.png";
@@ -88,27 +89,43 @@ export default function Ai() {
     return "দয়া করে ফসলের নাম + সমস্যা লিখলে আমি আরও সঠিক পরামর্শ দিতে পারব।";
   };
 
-  /* ---------------- SEND MESSAGE ---------------- */
-  const sendMessage = () => {
-    if (input.trim() === "") return;
+  /* ---------------- SEND MESSAGE (LIVE BACKEND AI + FALLBACK) ---------------- */
+  const sendMessage = async (overrideText) => {
+    const text = (typeof overrideText === "string" ? overrideText : input).trim();
+    if (text === "") return;
 
     const userMsg = {
       id: Date.now().toString(),
       sender: "You",
-      text: input,
+      text,
     };
 
     setMessages((prev) => [...prev, userMsg]);
-    setInput("");
+    if (typeof overrideText !== "string") setInput("");
 
-    setTimeout(() => {
-      const reply = {
-        id: (Date.now() + 1).toString(),
-        sender: "AI",
-        text: getAIResponse(userMsg.text),
-      };
-      setMessages((prev) => [...prev, reply]);
-    }, 400);
+    try {
+      const res = await apiFetch("/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ message: text }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.reply) {
+          setMessages((prev) => [
+            ...prev,
+            { id: (Date.now() + 1).toString(), sender: "AI", text: data.reply },
+          ]);
+          return;
+        }
+      }
+    } catch {
+      // Fallback to local response if backend is offline
+    }
+
+    setMessages((prev) => [
+      ...prev,
+      { id: (Date.now() + 1).toString(), sender: "AI", text: getAIResponse(text) },
+    ]);
   };
 
   /* ---------------- POPULAR QUESTIONS ---------------- */
@@ -192,7 +209,7 @@ export default function Ai() {
               <TouchableOpacity
                 key={i}
                 style={styles.questionCard}
-                onPress={() => setInput(q.title)}
+                onPress={() => sendMessage(q.title)}
               >
                 <Text style={styles.questionTitle}>{q.title}</Text>
                 <Text style={styles.questionDesc}>{q.description}</Text>

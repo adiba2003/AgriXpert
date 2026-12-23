@@ -1,56 +1,29 @@
 import express from "express";
-
 import {
   getAllOrders,
+  getMyOrders,
   createOrder,
   acceptOrder,
+  completeOrder,
   declineOrder,
   cancelOrder,
   getOrdersByStatus,
   getOrderById,
   deleteOrder,
 } from "../controllers/orderController.js";
+import { protect, optionalAuth } from "../middleware/auth.js";
 
 const router = express.Router();
 
-
-// ===============================
-// 📌 Create New Order 
-// ===============================
-router.post("/", createOrder);
-
-
-// ===============================
-// 📌 Get All Orders 
-// ===============================
-router.get("/", getAllOrders);
-
-
-// ===============================
-// 📌 Filter Orders by Status
-// Example: /api/orders/status/pending
-// ===============================
-router.get("/status/:status", getOrdersByStatus);
-
-
-// ===============================
-// 📌 Get Single Order by ID
-// ===============================
-router.get("/:orderId", getOrderById);
-
-
-// ===============================
-// 📌 Update Order Status
-// ===============================
-router.put("/:orderId/accept", acceptOrder);
-router.put("/:orderId/decline", declineOrder);
-router.put("/:orderId/cancel", cancelOrder);
-
-
-// ===============================
-// 📌 Delete Order
-// ===============================
-router.delete("/:orderId", deleteOrder);
-
+router.post("/", optionalAuth, createOrder);
+router.get("/", optionalAuth, getAllOrders);
+router.get("/my", protect, getMyOrders);
+router.get("/status/:status", optionalAuth, getOrdersByStatus);
+router.get("/:orderId", optionalAuth, getOrderById);
+router.put("/:orderId/accept", optionalAuth, acceptOrder);
+router.put("/:orderId/complete", optionalAuth, completeOrder);
+router.put("/:orderId/decline", optionalAuth, declineOrder);
+router.put("/:orderId/cancel", optionalAuth, cancelOrder);
+router.delete("/:orderId", optionalAuth, deleteOrder);
 
 export default router;

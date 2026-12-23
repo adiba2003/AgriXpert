@@ -10,6 +10,7 @@ import {
   ScrollView,
 } from "react-native";
 import { router } from "expo-router";
+import { apiFetch } from "@/constants/auth";
 
 // ✅ Import all images at the top
 import backArrow from "@/assets/back-arrow.png";
@@ -39,15 +40,44 @@ export default function FAi() {
     }
   }, [messages]);
 
-  const sendMessage = () => {
-    if (input.trim() === "") return;
+  const sendMessage = async (overrideText) => {
+    const text = (typeof overrideText === "string" ? overrideText : input).trim();
+    if (text === "") return;
     const newMessage = {
       id: Date.now().toString(),
       sender: "You",
-      text: input,
+      text,
     };
     setMessages((prev) => [...prev, newMessage]);
-    setInput("");
+    if (typeof overrideText !== "string") setInput("");
+
+    try {
+      const res = await apiFetch("/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ message: text }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.reply) {
+          setMessages((prev) => [
+            ...prev,
+            { id: (Date.now() + 1).toString(), sender: "AI", text: data.reply },
+          ]);
+          return;
+        }
+      }
+    } catch {
+      // ignore and show fallback message
+    }
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: (Date.now() + 1).toString(),
+        sender: "AI",
+        text: "দয়া করে সার্ভার চালু আছে কিনা দেখুন অথবা ফসলের নাম ও সমস্যাটি বিস্তারিত লিখুন।",
+      },
+    ]);
   };
 
   const popularQuestions = [
@@ -121,7 +151,11 @@ export default function FAi() {
           </View>
 
           {popularQuestions.map((question, index) => (
-            <TouchableOpacity key={index} style={styles.questionItem}>
+            <TouchableOpacity
+              key={index}
+              style={styles.questionItem}
+              onPress={() => sendMessage(question.title)}
+            >
               <View style={styles.questionContent}>
                 <Text style={styles.questionTitle}>{question.title}</Text>
                 <Text style={styles.questionDescription}>

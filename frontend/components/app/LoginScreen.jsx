@@ -11,11 +11,12 @@ import {
 } from "react-native";
 
 import { router } from "expo-router";
+import { apiFetch, saveSession } from "@/constants/auth";
+import { API_BASE_URL } from "@/constants/api";
+import { showAlert } from "@/constants/notify";
 
 import cartIcon from "@/assets/cart.png";
 import riceIcon from "@/assets/rice.png";
-
-const API_URL = "http://192.168.0.107:5000/api/auth/login";
 
 export default function LoginScreen() {
   const [activeTab, setActiveTab] = useState("signin");
@@ -23,6 +24,8 @@ export default function LoginScreen() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const roles = [
     { name: "ক্রেতা", key: "buyer", image: cartIcon },
@@ -30,33 +33,46 @@ export default function LoginScreen() {
   ];
 
   const handleLogin = async () => {
-    if (!email || !password || !role) {
-      return Alert.alert("ত্রুটি", "সব ফিল্ড এবং ভূমিকা নির্বাচন আবশ্যক!");
+    setErrorMsg("");
+
+    if (!email.trim() || !password || !role) {
+      const msg = "সব ফিল্ড এবং ভূমিকা নির্বাচন আবশ্যক!";
+      setErrorMsg(msg);
+      return showAlert("ত্রুটি", msg);
     }
 
     try {
-      const res = await fetch(API_URL, {
+      setSubmitting(true);
+      const res = await apiFetch("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, role }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password, role }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        return Alert.alert("লগইন ব্যর্থ", data.message);
+        const msg = data.message || "লগইন করা যায়নি";
+        setErrorMsg(msg);
+        return showAlert("লগইন ব্যর্থ", msg);
       }
 
-      Alert.alert("সফলতা", "লগইন সফল হয়েছে");
+      if (data.token && data.user) {
+        await saveSession(data.token, data.user);
+      }
 
-      // সফল লগইন হলে রিডাইরেক্ট
+      showAlert("সফলতা", "লগইন সফল হয়েছে");
+
       if (role === "buyer") {
         router.push("/BuyerDashboard");
       } else {
         router.push("/FarmerDashboard");
       }
     } catch (error) {
-      Alert.alert("নেটওয়ার্ক ত্রুটি", "সার্ভারের সাথে সংযোগ সম্ভব হয়নি");
+      const msg = `সার্ভারের সাথে সংযোগ সম্ভব হয়নি (${API_BASE_URL})। backend চালু আছে কিনা দেখুন।`;
+      setErrorMsg(msg);
+      showAlert("নেটওয়ার্ক ত্রুটি", msg);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -114,6 +130,9 @@ export default function LoginScreen() {
           style={styles.input}
           placeholder="আপনার ইমেইল লিখুন"
           placeholderTextColor="#aaa"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
           value={email}
           onChangeText={setEmail}
         />
@@ -151,9 +170,21 @@ export default function LoginScreen() {
           ))}
         </View>
 
+        {errorMsg ? (
+          <View style={{ backgroundColor: "#fdecea", borderColor: "#f5c2c7", borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 10 }}>
+            <Text style={{ color: "#b42318", fontSize: 13 }}>{errorMsg}</Text>
+          </View>
+        ) : null}
+
         {/* Login Button */}
-        <TouchableOpacity style={styles.loginButton} onPress={handleLogin}>
-          <Text style={styles.loginText}>লগইন করুন</Text>
+        <TouchableOpacity
+          style={[styles.loginButton, submitting && { opacity: 0.7 }]}
+          onPress={handleLogin}
+          disabled={submitting}
+        >
+          <Text style={styles.loginText}>
+            {submitting ? "লগইন হচ্ছে..." : "লগইন করুন"}
+          </Text>
         </TouchableOpacity>
 
         {/* Guest Button */}

@@ -3,24 +3,16 @@ import {
   addToCategoryCollection,
   getAllProducts,
   removeFromCart,
-  updateCartQuantity
+  updateCartQuantity,
 } from "../controllers/productController.js";
-
+import { optionalAuth } from "../middleware/auth.js";
 
 const router = express.Router();
 
-
-// Add product to category + AllCategories
-router.post("/add-to-cart", addToCategoryCollection);
-router.get("/get-cart-item",getAllProducts);
-
-
-// Remove product
-router.delete("/remove-from-cart/:id", removeFromCart);
-
-
-// Update quantity (increase/decrease)
-router.put("/update-quantity/:id", updateCartQuantity);
-
+// Legacy cart endpoints (kept compatible with existing frontend calls)
+router.post("/add-to-cart", optionalAuth, addToCategoryCollection);
+router.get("/get-cart-item", optionalAuth, getAllProducts);
+router.delete("/remove-from-cart/:id", optionalAuth, removeFromCart);
+router.put("/update-quantity/:id", optionalAuth, updateCartQuantity);
 
 export default router;

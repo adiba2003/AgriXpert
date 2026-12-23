@@ -7,8 +7,11 @@ import {
   Image,
   ScrollView,
   TextInput,
+  Alert,
 } from "react-native";
 import { router } from "expo-router";
+import { apiFetch, getToken } from "@/constants/auth";
+import { PRODUCT_IMAGE_OPTIONS } from "@/constants/productImages";
 
 // ✅ Top-level image imports
 import backArrow from "@/assets/back-arrow.png";
@@ -21,7 +24,62 @@ import helpIcon from "@/assets/help.png";
 import ordersIcon from "@/assets/orders.png";
 
 export default function NewProduct() {
-  const [activeNav, setActiveNav] = useState("Products");
+  const [activeNav, setActiveNav] = useState("পণ্য");
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
+  const [price, setPrice] = useState("");
+  const [available, setAvailable] = useState("");
+  const [location, setLocation] = useState("");
+  const [description, setDescription] = useState("");
+  const [imageName, setImageName] = useState("rice.png");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!name.trim() || !category.trim() || !price.trim() || !available.trim() || !location.trim()) {
+      return Alert.alert("ত্রুটি", "দয়া করে সব আবশ্যক তথ্য পূরণ করুন");
+    }
+
+    const token = await getToken();
+    if (!token) {
+      return Alert.alert("লগইন প্রয়োজন", "পণ্য যোগ করতে কৃষক অ্যাকাউন্ট দিয়ে লগইন করুন", [
+        { text: "লগইন করুন", onPress: () => router.push("/login") },
+        { text: "বাতিল", style: "cancel" },
+      ]);
+    }
+
+    try {
+      setSubmitting(true);
+      const res = await apiFetch("/api/products", {
+        method: "POST",
+        body: JSON.stringify({
+          name: name.trim(),
+          category: category.trim(),
+          price: Number(price),
+          available: Number(available),
+          location: location.trim(),
+          description: description.trim(),
+          imageName,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return Alert.alert("ত্রুটি", data.message || "পণ্য যোগ করা যায়নি");
+      }
+      Alert.alert("সফল!", `${name} সফলভাবে তালিকাভুক্ত হয়েছে`, [
+        { text: "পণ্য দেখুন", onPress: () => router.push("/FarmerProducts") },
+      ]);
+      setName("");
+      setCategory("");
+      setPrice("");
+      setAvailable("");
+      setLocation("");
+      setDescription("");
+    } catch {
+      Alert.alert("নেটওয়ার্ক ত্রুটি", "সার্ভারের সাথে সংযোগ সম্ভব হয়নি");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const bottomNavItems = [
     { name: "হোম", img: homeIcon, route: "/FarmerDashboard" },
@@ -48,19 +106,28 @@ export default function NewProduct() {
         <TextInput
           style={styles.input}
           placeholder="যেমন: বাসমতি চাল"
+          value={name}
+          onChangeText={setName}
         />
 
         <View style={styles.row}>
           <View style={{ flex: 1, marginRight: 10 }}>
             <Text style={styles.label}>শ্রেণি</Text>
-            <TextInput style={styles.input} placeholder="শ্রেণি নির্বাচন করুন" />
+            <TextInput
+              style={styles.input}
+              placeholder="যেমন: সবজি / ফল / শস্য"
+              value={category}
+              onChangeText={setCategory}
+            />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>দর প্রতি কেজি (৳)</Text>
             <TextInput
               style={styles.input}
-              placeholder="৮৫"
+              placeholder="85"
               keyboardType="numeric"
+              value={price}
+              onChangeText={setPrice}
             />
           </View>
         </View>
@@ -70,13 +137,20 @@ export default function NewProduct() {
             <Text style={styles.label}>উপলব্ধ পরিমাণ (কেজি)</Text>
             <TextInput
               style={styles.input}
-              placeholder="৫০০"
+              placeholder="500"
               keyboardType="numeric"
+              value={available}
+              onChangeText={setAvailable}
             />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>অবস্থান</Text>
-            <TextInput style={styles.input} placeholder="অবস্থান নির্বাচন করুন" />
+            <TextInput
+              style={styles.input}
+              placeholder="যেমন: ঢাকা"
+              value={location}
+              onChangeText={setLocation}
+            />
           </View>
         </View>
 
@@ -85,24 +159,40 @@ export default function NewProduct() {
           style={[styles.input, { height: 80, textAlignVertical: "top" }]}
           placeholder="পণ্যের মান, চাষের পদ্ধতি ইত্যাদি বর্ণনা করুন"
           multiline
+          value={description}
+          onChangeText={setDescription}
         />
 
-        <Text style={styles.label}>পণ্যের ছবি</Text>
-        <TouchableOpacity style={styles.imageUpload}>
-          <Image
-            source={cameraIcon}
-            style={{ width: 30, height: 30, marginBottom: 5 }}
-          />
-          <Text style={{ color: "#666", fontSize: 12 }}>
-            পণ্যের ছবি আপলোড করতে ক্লিক করুন
-          </Text>
-          <Text style={{ color: "#aaa", fontSize: 11 }}>
-            JPG, PNG ৫MB পর্যন্ত
-          </Text>
-        </TouchableOpacity>
+        <Text style={styles.label}>পণ্যের ছবি নির্বাচন করুন</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
+          {PRODUCT_IMAGE_OPTIONS.map((opt) => (
+            <TouchableOpacity
+              key={opt.key}
+              onPress={() => setImageName(opt.key)}
+              style={{
+                alignItems: "center",
+                padding: 8,
+                marginRight: 10,
+                borderRadius: 10,
+                borderWidth: 2,
+                borderColor: imageName === opt.key ? "#28a745" : "#ddd",
+                backgroundColor: imageName === opt.key ? "#eaf8ea" : "#fff",
+              }}
+            >
+              <Image source={opt.source} style={{ width: 42, height: 42, resizeMode: "contain" }} />
+              <Text style={{ fontSize: 11, marginTop: 4 }}>{opt.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
 
-        <TouchableOpacity style={styles.submitButton}>
-          <Text style={styles.submitButtonText}>পণ্য তালিকাভুক্ত করুন</Text>
+        <TouchableOpacity
+          style={[styles.submitButton, submitting && { opacity: 0.7 }]}
+          onPress={handleSubmit}
+          disabled={submitting}
+        >
+          <Text style={styles.submitButtonText}>
+            {submitting ? "সংরক্ষণ হচ্ছে..." : "পণ্য তালিকাভুক্ত করুন"}
+          </Text>
         </TouchableOpacity>
       </ScrollView>
 
