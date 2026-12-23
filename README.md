@@ -47,7 +47,7 @@
 | :--- | :--- |
 | **Frontend** | React Native, Expo SDK 54, Expo Router, TypeScript/JavaScript, AsyncStorage |
 | **Backend** | Node.js (ES Modules), Express.js, CORS, dotenv |
-| **Database** | MongoDB Atlas (multi-database setup: `users_db`, `products_db`, `orders_db`), Mongoose |
+| **Database** | MongoDB Atlas (multi-database setup: `users`, `products`, `orders`), Mongoose |
 | **Auth & Security** | JWT (`jsonwebtoken`), `bcryptjs`, role-based middleware, central error handler |
 | **External APIs** | Open-Meteo (live weather), optional Google Gemini API (AI chat) |
 
@@ -123,9 +123,9 @@ cp .env.example .env
 Update `backend/.env` with your MongoDB URI (without a trailing `/` or `?retryWrites=...`), database names, and a strong `JWT_SECRET`:
 ```env
 MONGO_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net
-USER_DB=users_db
-PRODUCTS_DB=products_db
-ORDERS_DB=orders_db
+USER_DB=users
+PRODUCTS_DB=products
+ORDERS_DB=orders
 PORT=5000
 JWT_SECRET=your-long-random-secret
 # Optional for live Gemini AI responses:
