@@ -11,6 +11,9 @@
 ![MongoDB](https://img.shields.io/badge/MongoDB%20Atlas-47A248?style=flat-square&logo=mongodb&logoColor=white)
 ![JWT](https://img.shields.io/badge/JWT%20Auth-6d28d9?style=flat-square&logo=jsonwebtokens&logoColor=white)
 
+### 🔗 Live Links
+**[🌐 Live App](https://agrixpert-frontend.vercel.app/)** · **[⚡ Live API](https://agrixpert-backend.vercel.app/api/health)**
+
 </div>
 
 ---
